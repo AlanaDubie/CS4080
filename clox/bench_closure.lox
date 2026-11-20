@@ -1,0 +1,10 @@
+fun makeAdder(n) {
+  fun add(x) { return x + n; }
+  return add;
+}
+var start = clock();
+for (var i = 0; i < 2000000; i = i + 1) {
+  var f = makeAdder(i);
+  f(1);
+}
+print clock() - start;

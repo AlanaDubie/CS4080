@@ -32,6 +32,7 @@ typedef struct {
 */
 //> Closures call-frame-closure
   ObjClosure* closure;
+  ObjFunction* function;  // always set
 //< Closures call-frame-closure
   uint8_t* ip;
   Value* slots;

@@ -1,0 +1,7 @@
+fun a() { return 1; }
+fun outer() { var x = "v"; fun inner() { print x; } return inner; }
+print a();
+outer()();
+class Foo { bar() { return 2; } }
+print Foo().bar();
+a(1);

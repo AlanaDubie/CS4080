@@ -127,7 +127,7 @@ static void runtimeError(const char* format, ...) {
     ObjFunction* function = frame->function;
 */
 //> Closures runtime-error-function
-    ObjFunction* function = frame->closure->function;
+    ObjFunction* function = frame->function;
 //< Closures runtime-error-function
     size_t instruction = frame->ip - function->chunk.code - 1;
     fprintf(stderr, "[line %d] in ", // [minus]
@@ -264,42 +264,29 @@ static bool call(ObjFunction* function, int argCount) {
 */
 //> Calls and Functions call
 //> Closures call-signature
-static bool call(ObjClosure* closure, int argCount) {
-//< Closures call-signature
-/* Calls and Functions check-arity < Closures check-arity
+static bool callFunction(ObjFunction* function, ObjClosure* closure,
+                         int argCount) {
   if (argCount != function->arity) {
     runtimeError("Expected %d arguments but got %d.",
-        function->arity, argCount);
-*/
-//> Closures check-arity
-  if (argCount != closure->function->arity) {
-    runtimeError("Expected %d arguments but got %d.",
-        closure->function->arity, argCount);
-//< Closures check-arity
-//> check-arity
+                 function->arity, argCount);
     return false;
   }
-
-//< check-arity
-//> check-overflow
   if (vm.frameCount == FRAMES_MAX) {
     runtimeError("Stack overflow.");
     return false;
   }
-
-//< check-overflow
   CallFrame* frame = &vm.frames[vm.frameCount++];
-/* Calls and Functions call < Closures call-init-closure
+  frame->closure = closure;
   frame->function = function;
   frame->ip = function->chunk.code;
-*/
-//> Closures call-init-closure
-  frame->closure = closure;
-  frame->ip = closure->function->chunk.code;
-//< Closures call-init-closure
   frame->slots = vm.stackTop - argCount - 1;
   return true;
 }
+
+static bool call(ObjClosure* closure, int argCount) {
+  return callFunction(closure->function, closure, argCount);
+}
+
 //< Calls and Functions call
 //> Calls and Functions call-value
 static bool callValue(Value callee, int argCount) {
@@ -335,6 +322,8 @@ static bool callValue(Value callee, int argCount) {
       }
 //< Classes and Instances call-class
 //> Closures call-value-closure
+      case OBJ_FUNCTION:
+        return callFunction(AS_FUNCTION(callee), NULL, argCount);
       case OBJ_CLOSURE:
         return call(AS_CLOSURE(callee), argCount);
 //< Closures call-value-closure
@@ -523,12 +512,12 @@ static InterpretResult run() {
 */
 //> Closures read-constant
 #define READ_CONSTANT() \
-    (frame->closure->function->chunk.constants.values[READ_BYTE()])
+    (frame->function->chunk.constants.values[READ_BYTE()])
 //< Closures read-constant
 
 // CHALLENGE 2
 #define READ_CONSTANT_LONG() \
-    (frame->closure->function->chunk.constants.values[ \
+    (frame->function->chunk.constants.values[ \
         (READ_BYTE() << 16) | (READ_BYTE() << 8) | READ_BYTE()])
 
 //< Calls and Functions run
@@ -577,8 +566,8 @@ static InterpretResult run() {
         (int)(frame->ip - frame->function->chunk.code));
 */
 //> Closures disassemble-instruction
-    disassembleInstruction(&frame->closure->function->chunk,
-        (int)(frame->ip - frame->closure->function->chunk.code));
+    disassembleInstruction(&frame->function->chunk,
+        (int)(frame->ip - frame->function->chunk.code));
 //< Closures disassemble-instruction
 #endif
 

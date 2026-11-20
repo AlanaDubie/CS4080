@@ -1,0 +1,7 @@
+fun outer(i) {
+  fun inner(x) { return x + 1; }
+  return inner(i);
+}
+var start = clock();
+for (var i = 0; i < 2000000; i = i + 1) outer(i);
+print clock() - start;

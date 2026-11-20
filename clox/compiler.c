@@ -1177,6 +1177,14 @@ static void function(FunctionType type) {
   block();
 
   ObjFunction* function = endCompiler();
+
+  #ifdef WRAP_ONLY_IF_NEEDED
+  if (function->upvalueCount == 0 && type == TYPE_FUNCTION) {
+    emitBytes(OP_CONSTANT, makeConstant(OBJ_VAL(function)));
+    return;
+  }
+  #endif
+
 /* Calls and Functions compile-function < Closures emit-closure
   emitBytes(OP_CONSTANT, makeConstant(OBJ_VAL(function)));
 */
