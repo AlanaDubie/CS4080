@@ -100,6 +100,8 @@ typedef struct Loop {
   struct Loop* enclosing;
   int start;       // where continue jumps to
   int scopeDepth;  // scope depth of the loop body's surroundings
+  int outerSlot;   // -1 if no per-iteration copy
+  int innerSlot;
 } Loop;
 
 /* Local Variables compiler-struct < Calls and Functions enclosing-field
@@ -1346,10 +1348,16 @@ static void forStatement() {
   consume(TOKEN_SEMICOLON, "Expect ';'.");
 */
 //> for-initializer
+  bool hasLoopVar = false;
+  Token loopVarName = parser.previous;  // placeholder, only used if hasLoopVar
+  int outerSlot = -1;
   if (match(TOKEN_SEMICOLON)) {
     // No initializer.
   } else if (match(TOKEN_VAR)) {
+    loopVarName = parser.current;       // the variable's name, not consumed yet
     varDeclaration(false);
+    hasLoopVar = true;
+    outerSlot = current->localCount - 1;
   } else {
     expressionStatement();
   }
@@ -1390,11 +1398,34 @@ static void forStatement() {
 
   Loop loop;
   loop.enclosing = current->loop;
-  loop.start = loopStart;   // already points at the increment if there is one
+  loop.start = loopStart;
   loop.scopeDepth = current->scopeDepth;
+  loop.outerSlot = -1;
+  loop.innerSlot = -1;
   current->loop = &loop;
 
+  if (hasLoopVar) {
+    // Make a fresh copy of the loop variable for this iteration.
+    beginScope();
+    emitVariableOp(outerSlot > UINT8_MAX ? OP_GET_LOCAL_LONG : OP_GET_LOCAL,
+                   outerSlot);
+    addLocal(loopVarName, false);
+    markInitialized();
+    loop.outerSlot = outerSlot;
+    loop.innerSlot = current->localCount - 1;
+  }
+
   statement();
+
+  if (hasLoopVar) {
+    // Copy the inner value back so the increment sees it, then close the copy.
+    int inner = loop.innerSlot;
+    emitVariableOp(inner > UINT8_MAX ? OP_GET_LOCAL_LONG : OP_GET_LOCAL, inner);
+    emitVariableOp(outerSlot > UINT8_MAX ? OP_SET_LOCAL_LONG : OP_SET_LOCAL,
+                   outerSlot);
+    emitByte(OP_POP);
+    endScope();   // emits OP_CLOSE_UPVALUE if a closure captured it
+  }
 
   current->loop = loop.enclosing;
   emitLoop(loopStart);
@@ -1574,6 +1605,8 @@ static void whileStatement() {
   loop.enclosing = current->loop;
   loop.start = loopStart;
   loop.scopeDepth = current->scopeDepth;
+  loop.outerSlot = -1;
+  loop.innerSlot = -1;
   current->loop = &loop;
 
   statement();
@@ -1590,6 +1623,15 @@ static void continueStatement() {
   if (current->loop == NULL) {
     error("Can't use 'continue' outside of a loop.");
   } else {
+        // Copy the per-iteration variable back to the outer one first,
+    // otherwise the increment would use a stale value.
+      if (current->loop->innerSlot != -1) {
+        int inner = current->loop->innerSlot;
+        int outer = current->loop->outerSlot;
+        emitVariableOp(inner > UINT8_MAX ? OP_GET_LOCAL_LONG : OP_GET_LOCAL, inner);
+        emitVariableOp(outer > UINT8_MAX ? OP_SET_LOCAL_LONG : OP_SET_LOCAL, outer);
+        emitByte(OP_POP);
+      }
     // Discard locals declared inside the loop body. We only emit the
     // pops; the locals stay in the array because the code after the
     // continue still needs them.
