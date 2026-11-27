@@ -30,6 +30,11 @@
 //< free-array
 
 void* reallocate(void* pointer, size_t oldSize, size_t newSize);
+void retainObject(Obj* object);
+void retainValue(Value value);
+void releaseObject(Obj* object);
+void releaseValue(Value value);
+void flushZeroCount();
 //< grow-array
 //> Garbage Collection mark-object-h
 void markObject(Obj* object);
@@ -43,5 +48,10 @@ void collectGarbage();
 //> Strings free-objects-h
 void freeObjects();
 //< Strings free-objects-h
+void retainObject(Obj* object);
+void retainValue(Value value);
+void releaseObject(Obj* object);
+void releaseValue(Value value);
+void flushZeroCount();
 
 #endif

@@ -228,6 +228,123 @@ static void freeObject(Obj* object) {
 //< Closures free-upvalue
   }
 }
+
+//deferred reference counting
+void retainObject(Obj* object) {
+  if (object != NULL) object->refCount++;
+}
+
+void retainValue(Value value) {
+  if (IS_OBJ(value)) retainObject(AS_OBJ(value));
+}
+
+void releaseObject(Obj* object) {
+  if (object == NULL) return;
+  object->refCount--;
+  if (object->refCount <= 0 && !object->queued) {
+    object->queued = true;
+    vm.zeroCount++;
+  }
+}
+
+void releaseValue(Value value) {
+  if (IS_OBJ(value)) releaseObject(AS_OBJ(value));
+}
+
+// References the VM holds that are not counted.
+static bool isUncountedRoot(Obj* o) {
+  for (Value* s = vm.stack; s < vm.stackTop; s++) {
+    if (IS_OBJ(*s) && AS_OBJ(*s) == o) return true;
+  }
+  for (int i = 0; i < vm.frameCount; i++) {
+    if ((Obj*)vm.frames[i].closure == o) return true;
+  }
+  for (int i = 0; i < vm.frameCount; i++) {                  // <- new
+    if ((Obj*)vm.frames[i].function == o) return true;       // <- new
+  }
+  for (ObjUpvalue* u = vm.openUpvalues; u != NULL; u = u->next) {
+    if ((Obj*)u == o) return true;
+  }
+  return o == (Obj*)vm.initString;
+}
+
+static void releaseChildren(Obj* object) {
+  switch (object->type) {
+    case OBJ_BOUND_METHOD: {
+      ObjBoundMethod* b = (ObjBoundMethod*)object;
+      releaseValue(b->receiver);
+      releaseObject((Obj*)b->method);
+      break;
+    }
+    case OBJ_CLASS: {
+      ObjClass* k = (ObjClass*)object;
+      releaseObject((Obj*)k->name);
+      releaseTable(&k->methods);
+      break;
+    }
+    case OBJ_CLOSURE: {
+      ObjClosure* c = (ObjClosure*)object;
+      releaseObject((Obj*)c->function);
+      for (int i = 0; i < c->upvalueCount; i++) {
+        releaseObject((Obj*)c->upvalues[i]);
+      }
+      break;
+    }
+    case OBJ_FUNCTION: {
+      ObjFunction* f = (ObjFunction*)object;
+      releaseObject((Obj*)f->name);
+      for (int i = 0; i < f->chunk.constants.count; i++) {
+        releaseValue(f->chunk.constants.values[i]);
+      }
+      break;
+    }
+    case OBJ_INSTANCE: {
+      ObjInstance* inst = (ObjInstance*)object;
+      releaseObject((Obj*)inst->klass);
+      releaseTable(&inst->fields);
+      break;
+    }
+    case OBJ_UPVALUE:
+      releaseValue(((ObjUpvalue*)object)->closed);
+      break;
+    default:
+      break;
+  }
+}
+
+// Called between bytecode instructions. Never allocates,
+// so it can never trigger a GC.
+void flushZeroCount() {
+  bool freedAny = true;
+  while (freedAny) {
+    freedAny = false;
+    Obj* previous = NULL;
+    Obj* object = vm.objects;
+    while (object != NULL) {
+      Obj* next = object->next;
+      if (object->queued && object->refCount <= 0 &&
+          !isUncountedRoot(object)) {
+        if (previous != NULL) previous->next = next;
+        else vm.objects = next;
+        object->queued = false;
+        vm.zeroCount--;
+#ifdef DEBUG_LOG_GC
+        printf("%p rc free type %d\n", (void*)object, object->type);
+#endif
+        releaseChildren(object);
+        if (object->type == OBJ_STRING) {
+          tableDelete(&vm.strings, OBJ_VAL(object));
+        }
+        freeObject(object);
+        freedAny = true;
+        object = next;
+        continue;
+      }
+      previous = object;
+      object = next;
+    }
+  }
+}
 //< Strings free-object
 //> Garbage Collection mark-roots
 static void markRoots() {
@@ -277,6 +394,7 @@ static void sweep() {
     if (object->isMarked) {
 //> unmark
       object->isMarked = false;
+      object->queued = false;
 //< unmark
       previous = object;
       object = object->next;
@@ -318,6 +436,7 @@ void collectGarbage() {
   sweep();
 //< call-sweep
 //> update-next-gc
+  vm.zeroCount = 0;
 
   vm.nextGC = vm.bytesAllocated * GC_HEAP_GROW_FACTOR;
 //< update-next-gc

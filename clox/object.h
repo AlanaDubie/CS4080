@@ -94,6 +94,8 @@ struct Obj {
   bool isMarked;
 //< Garbage Collection is-marked-field
 //> next-field
+  int refCount;
+  bool queued;
   struct Obj* next;
 //< next-field
 };

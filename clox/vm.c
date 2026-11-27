@@ -154,6 +154,7 @@ static void defineNative(const char* name, NativeFn function, int arity) {
 //< Calls and Functions define-native
 
 void initVM() {
+  vm.zeroCount = 0;
   vm.stackCapacity = STACK_INITIAL;               // CHALLENGE 4
   vm.stack = (Value*)malloc(sizeof(Value) * vm.stackCapacity);
   if (vm.stack == NULL) exit(1);
@@ -442,6 +443,7 @@ static void closeUpvalues(Value* last) {
          vm.openUpvalues->location >= last) {
     ObjUpvalue* upvalue = vm.openUpvalues;
     upvalue->closed = *upvalue->location;
+    retainValue(upvalue->closed);
     upvalue->location = &upvalue->closed;
     vm.openUpvalues = upvalue->next;
   }
@@ -598,7 +600,7 @@ static InterpretResult run() {
       case OP_FALSE: push(BOOL_VAL(false)); break;
 //< Types of Values interpret-literals
 //> Global Variables interpret-pop
-      case OP_POP: pop(); break;
+      case OP_POP: pop(); flushZeroCount(); break;
       case OP_DUP: push(peek(0)); break;
 //< Global Variables interpret-pop
 //> Local Variables interpret-get-local
@@ -893,6 +895,7 @@ static InterpretResult run() {
           } else {
             closure->upvalues[i] = frame->closure->upvalues[index];
           }
+          retainObject((Obj*)closure->upvalues[i]);
         }
 //< interpret-capture-upvalues
         break;
@@ -928,6 +931,7 @@ static InterpretResult run() {
 
         vm.stackTop = frame->slots;
         push(result);
+        flushZeroCount();
         frame = &vm.frames[vm.frameCount - 1];
         break;
 //< Calls and Functions interpret-return

@@ -7,9 +7,12 @@
 #include "object.h"
 #include "table.h"
 #include "value.h"
+#include "vm.h"
 
 //> max-load
 #define TABLE_MAX_LOAD 0.75
+// The string intern table holds weak references, so it is not counted.
+static bool counted(Table* table) { return table != &vm.strings; }
 
 //< max-load
 void initTable(Table* table) {
@@ -111,6 +114,13 @@ bool tableSet(Table* table, Value key, Value value) {
 
   Entry* entry = findEntry(table->entries, table->capacity, key);
   bool isNewKey = !entry->isUsed;
+
+    if (counted(table)) {
+    retainValue(value);
+    if (isNewKey) retainValue(key);
+    else releaseValue(entry->value);
+  }
+
   if (isNewKey && IS_NIL(entry->value)) table->count++;
 
   entry->key = key;
@@ -127,6 +137,11 @@ bool tableDelete(Table* table, Value key) {
 
   Entry* entry = findEntry(table->entries, table->capacity, key);
   if (!entry->isUsed) return false;
+
+    if (counted(table)) {
+    releaseValue(entry->key);
+    releaseValue(entry->value);
+  }
 
   // Place a tombstone in the entry.
   entry->key = NIL_VAL;
@@ -191,3 +206,13 @@ void markTable(Table* table) {
   }
 }
 //< Garbage Collection mark-table
+
+void releaseTable(Table* table) {
+  for (int i = 0; i < table->capacity; i++) {
+    Entry* entry = &table->entries[i];
+    if (entry->isUsed) {
+      releaseValue(entry->key);
+      releaseValue(entry->value);
+    }
+  }
+}

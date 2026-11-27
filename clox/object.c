@@ -23,6 +23,9 @@ static Obj* allocateObject(size_t size, ObjType type) {
   object->isMarked = false;
 //< Garbage Collection init-is-marked
 //> add-to-list
+  object->refCount = 0;
+  object->queued = true;     // check every new object once it's unreachable
+  vm.zeroCount++;
   
   object->next = vm.objects;
   vm.objects = object;
@@ -44,6 +47,9 @@ ObjBoundMethod* newBoundMethod(Value receiver,
                                        OBJ_BOUND_METHOD);
   bound->receiver = receiver;
   bound->method = method;
+
+  retainValue(receiver);
+  retainObject((Obj*)method);
   return bound;
 }
 //< Methods and Initializers new-bound-method
@@ -52,6 +58,7 @@ ObjClass* newClass(ObjString* name) {
   ObjClass* klass = ALLOCATE_OBJ(ObjClass, OBJ_CLASS);
   klass->name = name; // [klass]
 //> Methods and Initializers init-methods
+  retainObject((Obj*)name);
   initTable(&klass->methods);
 //< Methods and Initializers init-methods
   return klass;
@@ -69,6 +76,7 @@ ObjClosure* newClosure(ObjFunction* function) {
 //< allocate-upvalue-array
   ObjClosure* closure = ALLOCATE_OBJ(ObjClosure, OBJ_CLOSURE);
   closure->function = function;
+  retainObject((Obj*)function);
 //> init-upvalue-fields
   closure->upvalues = upvalues;
   closure->upvalueCount = function->upvalueCount;
@@ -92,6 +100,7 @@ ObjFunction* newFunction() {
 ObjInstance* newInstance(ObjClass* klass) {
   ObjInstance* instance = ALLOCATE_OBJ(ObjInstance, OBJ_INSTANCE);
   instance->klass = klass;
+  retainObject((Obj*)klass);
   initTable(&instance->fields);
   return instance;
 }

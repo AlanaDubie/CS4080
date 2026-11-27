@@ -47,6 +47,6 @@ void tableRemoveWhite(Table* table);
 //> Garbage Collection mark-table-h
 void markTable(Table* table);
 //< Garbage Collection mark-table-h
-
+void releaseTable(Table* table);
 //< init-table-h
 #endif

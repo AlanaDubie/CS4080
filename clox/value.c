@@ -25,6 +25,7 @@ void writeValueArray(ValueArray* array, Value value) {
   }
   
   array->values[array->count] = value;
+  retainValue(value);
   array->count++;
 }
 //< write-value-array

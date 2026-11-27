@@ -81,6 +81,7 @@ typedef struct {
   int grayCapacity;
   Obj** grayStack;
 //< Garbage Collection vm-gray-stack
+  int zeroCount; 
 } VM;
 
 //> interpret-result

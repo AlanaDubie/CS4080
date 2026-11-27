@@ -357,6 +357,7 @@ static void initCompiler(Compiler* compiler, FunctionType type) {
   if (type != TYPE_SCRIPT) {
     current->function->name = copyString(parser.previous.start,
                                          parser.previous.length);
+    retainObject((Obj*)current->function->name);
   }
 //< Calls and Functions init-function-name
 //> Calls and Functions init-function-slot
@@ -796,8 +797,8 @@ static void string() {
 //> Strings parse-string
 //> Global Variables string
 static void string(bool canAssign) {
-  emitConstant(OBJ_VAL(constantString(parser.previous.start + 1,
-                                      parser.previous.length - 2)));
+  emitConstant(OBJ_VAL(copyString(parser.previous.start + 1,
+                                  parser.previous.length - 2)));
 }
 //< Strings parse-string
 /* Global Variables read-named-variable < Global Variables named-variable-signature
